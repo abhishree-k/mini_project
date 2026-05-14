@@ -1,0 +1,29 @@
+/* global styles */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --color-bg: #0d0f1a;
+  --color-surface: #151827;
+  --color-surface-2: #1e2236;
+  --color-border: #2a2f4a;
+  --color-primary: #6c63ff;
+  --color-primary-hover: #8077ff;
+  --color-accent: #00d4aa;
+  --color-text: #e8eaf6;
+  --color-text-muted: #8b90b3;
+  --color-danger: #ff4d6d;
+  --color-success: #00d4aa;
+  --font: 'Inter', system-ui, sans-serif;
+  --radius: 12px;
+  --shadow-card: 0 4px 32px rgba(0,0,0,0.45);
+}
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+html, body, #root {
+  height: 100%;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}

@@ -1,0 +1,154 @@
+# ═══════════════════════════════════════════════════════════════════════════
+# Continuous Identity Verification (CIV) System — .gitignore
+# ═══════════════════════════════════════════════════════════════════════════
+
+# ─── Node.js / Frontend ────────────────────────────────────────────────────
+frontend/node_modules/
+frontend/.pnp
+frontend/.pnp.js
+frontend/dist/
+frontend/build/
+frontend/.env.local
+frontend/.env.*.local
+frontend/*.log
+frontend/npm-debug.log*
+frontend/yarn-debug.log*
+frontend/yarn-error.log*
+frontend/.DS_Store
+
+# ─── Vite Build ───────────────────────────────────────────────────────────
+frontend/.vite/
+frontend/out/
+
+# ─── Python / Backend (local dev) ──────────────────────────────────────────
+backend/__pycache__/
+backend/*.py[cod]
+backend/*$py.class
+backend/*.so
+backend/.Python
+backend/build/
+backend/develop-eggs/
+backend/dist/
+backend/downloads/
+backend/eggs/
+backend/.eggs/
+backend/lib/
+backend/lib64/
+backend/parts/
+backend/sdist/
+backend/var/
+backend/wheels/
+backend/pip-wheel-metadata/
+backend/share/python-wheels/
+backend/*.egg-info/
+backend/.installed.cfg
+backend/*.egg
+backend/MANIFEST
+backend/.pytest_cache/
+backend/.coverage
+backend/htmlcov/
+backend/.tox/
+backend/.hypothesis/
+backend/venv/
+backend/ENV/
+backend/env/
+backend/.venv
+
+# ─── Environment & Secrets ────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+.env.test
+*.pem
+*.key
+*.crt
+secrets/
+
+# ─── IDE & Editor Files ───────────────────────────────────────────────────
+.vscode/
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+*.sublime-project
+*.sublime-workspace
+.vim/
+.nvim/
+*.code-workspace
+
+# ─── OS-specific Files ────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
+
+# ─── Docker ───────────────────────────────────────────────────────────────
+docker-compose.override.yml
+.dockerignore
+*.log
+
+# ─── Database & Cache ─────────────────────────────────────────────────────
+postgres_data/
+redis_data/
+*.db
+*.sqlite
+*.sqlite3
+*.rdb
+*.snap
+
+# ─── Local Development ────────────────────────────────────────────────────
+.local/
+.tmp/
+tmp/
+temp/
+*.bak
+*.backup
+.cache/
+
+# ─── Logs ─────────────────────────────────────────────────────────────────
+*.log
+logs/
+*.out
+*.err
+
+# ─── Package Manager Locks (optional — usually committed for reproducibility)
+# Uncomment if you prefer to keep package-lock.json and poetry.lock in git:
+# frontend/package-lock.json
+# backend/poetry.lock
+
+# ─── IDE-specific Configurations ──────────────────────────────────────────
+.eslintcache
+.stylelintcache
+.prettierignore
+.prettierrc
+
+# ─── Testing ──────────────────────────────────────────────────────────────
+coverage/
+.nyc_output/
+.jest_cache/
+.mocha_cache/
+
+# ─── TypeScript ───────────────────────────────────────────────────────────
+*.tsbuildinfo
+dist/
+build/
+
+# ─── Misc ─────────────────────────────────────────────────────────────────
+.turbo/
+.next/
+.nuxt/
+dist-ssr/
+*.local

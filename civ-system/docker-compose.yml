@@ -1,0 +1,110 @@
+version: "3.9"
+
+networks:
+  civ-net:
+    driver: bridge
+
+# Profiles: 
+# - Default (no --profile flag): development with Vite HMR
+# - prod: production with static build, served via nginx
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: civ-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: civ
+      POSTGRES_PASSWORD: civ
+      POSTGRES_DB: civ
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - civ-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U civ -d civ"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: civ-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - civ-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    container_name: civ-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://civ:civ@postgres:5432/civ
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - civ-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NODE_ENV: ${NODE_ENV:-development}
+    container_name: civ-frontend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    networks:
+      - civ-net
+    profiles:
+      - dev
+
+  frontend-prod:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    container_name: civ-frontend-prod
+    restart: unless-stopped
+    expose:
+      - "3000"
+    depends_on:
+      - backend
+    networks:
+      - civ-net
+    profiles:
+      - prod
+
+  nginx:
+    image: nginx:alpine
+    container_name: civ-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+    networks:
+      - civ-net
+
+volumes:
+  postgres_data:
