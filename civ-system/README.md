@@ -1,287 +1,177 @@
-# Continuous Identity Verification (CIV) System
+# ThreatWatch — Unified Cybersecurity Platform
 
-A real-time behavioural identity verification platform. The system silently monitors user signals (mouse, keyboard, timing) and assigns a continuous risk score, taking automated action when anomalies are detected.
+This repository contains a demo platform that combines two complementary detection systems:
+
+- CIV System — Continuous Identity Verification (browser-side behavioural signals + real-time policy enforcement)
+- CipherWatch — Network Traffic Anomaly Detection (ML model + explainability)
+
+The codebase provides a developer-friendly environment (Vite frontend, a lightweight mock API, and utilities to simulate real-time events) so you can explore how session risk, step-up (MFA), and automatic termination flows behave end-to-end.
+
+This README explains the architecture, how to run the demo, developer notes, and guidance for extending the platform.
 
 ---
 
-## Architecture
+**High-level architecture**
 
 ```
-Browser ──► Nginx :80
-                 ├── /         → Frontend (React 18 + Vite) :5173
-                 ├── /api/*    → Backend (FastAPI) :8000
-                 └── /ws/*     → Backend WebSocket :8000
+                         ┌─────────────────────────────┐
+                         │        Browser / Client     │
+                         │  - React + Vite UI          │
+                         │  - Signal collector (sdk)   │
+                         │  - WS client for events     │
+                         └──────────┬──────────────────┘
+                                    │
+                                    ▼
+                        ┌─────────────────────────────┐
+                        │        Frontend Dev Server  │
+                        │         (Vite) :5173/4      │
+                        └──────────┬──────────────────┘
+                                   │ proxied API & WS
+                                   ▼
+                        ┌─────────────────────────────┐
+                        │        Backend (FastAPI)    │
+                        │  - REST endpoints (/api/*)  │
+                        │  - WebSocket (/ws/*)        │
+                        │  - Session/policy engine    │
+                        └──────────┬──────────────────┘
+                                   │
+              ┌────────────────────┴──────────────────────┐
+              │                                           │
+    ┌─────────────────────┐                     ┌─────────────────────┐
+    │   PostgreSQL         │                     │      Redis          │
+    │   (persistent)       │                     │  (pub/sub / cache)  │
+    └─────────────────────┘                     └─────────────────────┘
 
-Backend ──► PostgreSQL :5432
-        └── Redis :6379
+         CipherWatch (ML) ── optional dev API ──┐
+        (CLI + explainability)                  │
+        ┌──────────────┐                        │
+        │ mock_api.py  │ ── /mock/push → WS broadcast
+        └──────────────┘
+
 ```
 
-## Risk Score Thresholds
-
-| Score     | Status    | Action          |
-|-----------|-----------|-----------------|
-| 0.0 – 0.3 | ✅ Allow   | None            |
-| 0.3 – 0.6 | 🟡 Log     | Audit trail     |
-| 0.6 – 0.8 | 🔴 MFA     | Prompt re-auth  |
-| 0.8 – 1.0 | ☠ Terminate | Kill session   |
+Key runtime flows
+- Signal collection: browser captures mouse/keyboard/scroll/focus events and periodically posts them to `/api/signals`.
+- Scoring: the backend consumes signal streams (and historical context) to compute a `risk_score` for a session.
+- Policy: risk + rules → action (log, step-up with MFA, or session termination).
+- Real-time delivery: backend sends events via WebSocket to the browser so UI can immediately show MFA or termination flows.
+- Network threat analysis (CipherWatch): ML model analyzes flow metadata offline or as a separate service and delivers explanations to the dashboard.
 
 ---
 
-## Ownership
-
-| Area | Owner | Tech |
-|------|-------|------|
-| `backend/` | Person A | FastAPI, PostgreSQL, Redis, ML |
-| `frontend/` | Person B | React 18, TypeScript, Vite, Recharts |
-| `nginx/` | Person B | Nginx |
-| `docker-compose.yml` | Person B | Docker Compose |
-
----
-
-## Environment Variables
-
-| Variable | Default | Used By | Description |
-|----------|---------|---------|-------------|
-| `VITE_API_BASE` | `/api` | Frontend | API proxy path (Nginx) |
-| `VITE_WS_URL` | `/ws/sessions` | Frontend | WebSocket endpoint |
-| `DATABASE_URL` | `postgresql://civ:civ@postgres:5432/civ` | Backend | PostgreSQL connection |
-| `REDIS_URL` | `redis://redis:6379` | Backend | Redis connection |
-| `FRONTEND_PORT` | `5173` | Frontend | Dev server port |
-| `BACKEND_PORT` | `8000` | Backend | API server port |
+## What's included in this repo
+- `frontend/` — React + Vite UI. Key parts:
+  - `src/demo-app` — demo login, `Home` dashboard, MFA modal, Terminated screen.
+  - `src/sdk/signals.ts` — collects browser signals and posts to `/api/signals`.
+  - `src/ws/client.ts` — singleton WebSocket store.
+- `cipherwatch/` — ML helpers, `mock_api.py` (dev REST and WebSocket broadcast), training scripts.
+- `nginx/` and `docker-compose.yml` — reference production-like setup (may require a real backend to run end-to-end).
 
 ---
 
-## Quick Start
+## Running the demo locally (developer quickstart)
 
-### Prerequisites
-- Docker & Docker Compose
-- Node.js 20+ (for local frontend dev)
+Prerequisites
+- Node.js (16+), npm
+- Python 3.9+
+- (Optional) Docker for full-stack
 
-### Run with Docker Compose
+1) Start the mock backend (development)
 
-```bash
-# Build and start all services
-docker compose up --build
-
-# Access the app
-open http://localhost        # via Nginx (production-like)
+```powershell
+cd mini_project\civ-system
+# start the mock FastAPI server (serves mock endpoints + WS)
+python -m uvicorn cipherwatch.mock_api:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-The system will:
-1. Start PostgreSQL, Redis, Backend, Frontend, and Nginx
-2. Frontend will be accessible at `http://localhost`
-3. Backend API at `http://localhost/api`
-4. WebSocket at `ws://localhost/ws`
+This mock server provides:
+- `POST /api/auth/login` → returns a demo JWT
+- `GET /api/session/{id}` → returns session info
+- `POST /api/signals` → accepts posted signals
+- `POST /mock/push` → broadcast JSON payloads to connected WebSocket clients (useful to simulate `risk_update`, `mfa_challenge`, `session_terminated`, `alert`)
 
-### Local Frontend Dev (without Docker)
+2) Start the frontend dev server (Vite)
 
-```bash
-cd frontend
+```powershell
+cd mini_project\civ-system\frontend
 npm install
 npm run dev
-# → http://localhost:5173
-
-# Note: Will proxy to http://localhost:8000 for API/WS (requires backend running)
+# Vite will print the local URL (e.g. http://localhost:5174/)
 ```
+
+3) Open the app
+- Visit the Vite URL in your browser and click Sign in (any credentials work — the demo auth falls back to a dummy token). After signing in you will be redirected to `/demo-app/home` and the UI will start the signal collector, polling, and the WebSocket subscription.
+
+4) Trigger events to observe behaviour
+- Use the `POST /mock/push` helper to broadcast events to the browser. Example (PowerShell):
+
+```powershell
+python -c "import urllib.request,json; d=json.dumps({'type':'risk_update','session_id':'demo_user_123','risk_score':0.75}).encode(); req=urllib.request.Request('http://localhost:8000/mock/push', data=d, headers={'Content-Type':'application/json'}); print(urllib.request.urlopen(req).read().decode())"
+```
+
+Common payloads:
+- `{'type':'risk_update','session_id':'<id>','risk_score':<float>}`
+- `{'type':'mfa_challenge','session_id':'<id>'}`
+- `{'type':'session_terminated','session_id':'<id>'}`
+- `{'type':'alert','session_id':'<id>','action':'<string>'}`
+
+Note: the demo `AuthContext` stores token in `localStorage` (developer convenience). In production avoid storing auth tokens in JS-accessible storage.
 
 ---
 
-## Demo Attack Scenario
+## Deployment & Docker
 
-To test the risk escalation and MFA flow:
+- `docker-compose.yml` provides a reference full-stack layout (Postgres, Redis, backend, frontend, nginx). In this repo the `backend/` build context may be absent. If you want to run the full stack with Docker:
 
-### 1. Login
-- Navigate to `http://localhost`
-- Use any email/password (demo mode)
+  1. Add or build the `backend/` service that implements the REST and WS endpoints described above.
+  2. Run:
 
-### 2. Open Operations Dashboard
-- Click "Dashboard" or navigate to `/dashboard/sessions`
-- View active sessions and live alert feed
-
-### 3. Simulate Risk Escalation (using Postman/curl)
-
-```bash
-# Change the IP address in session signals to trigger anomaly detection
-curl -X POST http://localhost/api/signals \
-  -H "Authorization: Bearer <token>" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "signal_type": "mouse_velocity",
-    "value": 150,
-    "ip": "198.51.100.123"  # Different from login IP
-  }'
+```powershell
+cd mini_project\civ-system
+docker compose --profile dev up --build
 ```
 
-### 4. Expected Behavior
-- **0.0–0.3**: Session continues normally (green)
-- **0.3–0.6**: Dashboard shows amber flag, audit log updated
-- **0.6–0.8**: MFA modal appears in demo-app (`http://localhost/demo-app/home`)
-  - Enter code: `123456` to verify
-- **0.8–1.0**: Session terminated, full-screen overlay shown
-
-### 5. Monitor Dashboard
-- **Sessions page**: Watch risk scores update in real-time
-- **Alerts feed**: See live stream of all security events
-- **Session drawer**: Click any row to view detailed risk chart and event log
+The production `frontend-prod` service builds a static bundle and is served via `nginx` in the compose file.
 
 ---
 
-## Frontend Structure
+## Security considerations
 
-```
-frontend/src/
-  demo-app/
-    AuthContext.tsx        # JWT stored in React state (memory only)
-    LoginPage.tsx          # Email/password → POST /api/auth/login
-    Home.tsx               # Protected home page with signals + risk badge
-    RiskBadge.tsx          # Risk indicator (green/amber/red)
-    MfaModal.tsx           # MFA challenge (demo code: 123456)
-    TerminatedScreen.tsx   # Session terminated overlay
-    Toast.tsx              # Toast notifications
-    jwtUtils.ts            # Client-side JWT decoder
-  dashboard/
-    DashboardLayout.tsx    # Sidebar nav + header
-    SessionsPage.tsx       # Active sessions table
-    SessionDrawer.tsx      # Session details + event log + risk chart
-    StatsBar.tsx           # Key metrics (active, high-risk, terminated)
-    AlertsFeed.tsx         # Live alert stream from WebSocket
-    RiskChart.tsx          # Recharts risk score trend
-    GeoDisplay.tsx         # IP geolocation demo lookup
-  sdk/
-    signals.ts             # Browser signal collector (mouse, keyboard, scroll, focus)
-  ws/
-    client.ts              # WebSocket consumer with singleton pattern
-  App.tsx                  # Router setup
-  main.tsx                 # Entry point
-```
-
-## API Contract (Person A — do not modify)
-
-```
-POST   /auth/login          → { token: string }
-POST   /signals             → 200 OK  (JWT bearer required)
-GET    /session/{id}        → { id, user, ip, risk_score, flags[], status }
-GET    /sessions/active     → [session...]
-GET    /session/{id}/events → [event...]
-WS     /ws/sessions         → broadcasts { type, session_id, risk_score, action }
-```
-
-## WebSocket Message Types
-
-| Type | session_id | risk_score | action | Purpose |
-|------|-----------|-----------|--------|---------|
-| `risk_update` | ✓ | ✓ | - | Real-time score change |
-| `mfa_challenge` | ✓ | - | - | MFA required |
-| `session_terminated` | ✓ | - | ✓ | Session killed |
-| `alert` | ✓ | - | ✓ | Generic alert |
-
-## Security Notes
-
-- JWT is stored **in React context (memory) only** — never in `localStorage` or `sessionStorage`
-- All API traffic flows through Nginx which strips `/api` prefix before proxying
-- WebSocket connections include proper `Upgrade` headers via Nginx
+- Token storage: demo persists the token to `localStorage` for convenience. Production should use `httpOnly` cookies or secure session stores.
+- Transport: use TLS (HTTPS / WSS) in any deployed environment.
+- WebSocket auth: always validate the token server-side and avoid relying on client-side validation alone.
+- Rate limiting: apply rate limits on `/api/signals` and `/mock/push` (mock endpoint) to avoid abuse.
+- Audit & explainability: keep an immutable audit trail of signals and policy decisions to enable forensics.
 
 ---
 
-## Day 7 Checklist
+## Extending the platform
 
-All deliverables for the CIV system frontend have been completed:
-
-### Docker & Deployment
-- ✅ `docker-compose.yml` supports both dev (Vite HMR) and prod (static build) profiles
-- ✅ `Dockerfile.prod` multi-stage build with `serve` for static file serving
-- ✅ Nginx configured as reverse proxy for /api, /ws, and static files
-
-### Frontend Components — Error Handling & Loading States
-- ✅ `SessionsPage.tsx` — loading spinner, error state with retry button, empty state
-- ✅ `SessionDrawer.tsx` — loading spinner, error state with retry, graceful fallbacks
-- ✅ `RiskChart.tsx` — loading spinner, error state with retry, empty history message
-- ✅ `StatsBar.tsx` — renders on mount, real-time WS updates, no fallback needed (minimal)
-
-### Frontend Components — Login Flow
-- ✅ `LoginPage.tsx` — button disabled during POST, loading spinner + "Signing in..." text
-- ✅ Error message displays on login failure ("Invalid credentials")
-- ✅ Form remains accessible for retry
-
-### Frontend Components — Polish (Day 6-7)
-- ✅ `Home.tsx` — polished SaaS layout (sidebar, top bar, content sections)
-- ✅ All demo-app components styled with theme variables
-- ✅ Dashboard components styled consistently
-- ✅ Responsive grid layouts for tables and stats
-- ✅ Hover states and transitions on interactive elements
-
-### Demo & Documentation
-- ✅ `DEMO_SCRIPT.md` — comprehensive step-by-step walkthrough (8-10 min)
-  - Part 1: System startup with Docker Compose
-  - Part 2: User login & demo app walkthrough
-  - Part 3: Operations dashboard overview
-  - Part 4: Backend seed & attack simulation
-  - Part 5: Session termination (optional)
-  - Part 6: Q&A preparation
-  - Troubleshooting section
-  - URLs & commands cheat sheet
-
-- ✅ `README.md` — updated with:
-  - Architecture diagram
-  - Risk thresholds table
-  - Environment variables table
-  - Quick start instructions (Docker + local dev)
-  - Demo attack scenario (curl examples)
-  - Frontend structure listing
-  - API contract reference
-  - WebSocket message types table
-  - Security notes
-
-### Real-Time Features
-- ✅ WebSocket singleton pattern (WsStore) — auto-reconnect, exponential backoff
-- ✅ Real-time risk score updates flowing to SessionsPage, StatsBar
-- ✅ Alert feed streaming live events (risk_update, mfa_challenge, session_terminated, alert)
-- ✅ Risk chart displaying historical trend with threshold reference lines
-- ✅ MFA modal triggering on risk escalation (0.6+)
-- ✅ Session termination overlay on critical risk (0.8+)
-
-### Security & Data Flow
-- ✅ JWT stored in React context (memory only)
-- ✅ All API calls include `Authorization: Bearer {token}` header
-- ✅ No sensitive data in localStorage or cookies
-- ✅ WebSocket events filtered by session_id for correct routing
-- ✅ Behavioral signals collected continuously (mouse, keyboard, scroll, focus)
-
-### Testing Readiness
-- ✅ Error states testable by killing backend service
-- ✅ Loading spinners visible on network throttle (DevTools)
-- ✅ Retry buttons functional for failed API calls
-- ✅ Empty states render when no sessions active
-- ✅ MFA flow testable with hardcoded code `123456`
-- ✅ Session termination testable with high risk score (>0.8)
+- Add a real backend service that consumes signals, computes risk (ML or rules), persists sessions, and publishes events (via Redis pub/sub or direct WS).
+- Replace `mock_api.py` with a production CipherWatch service that exposes the same `/api/network-threats` contract and stores SHAP explanations for the UI.
+- Integrate a secure identity provider (OIDC) for production authentication flows.
 
 ---
 
-## Production Deployment
+## Developer tips & debugging
 
-To run in production mode (static build, no Vite dev server):
-
-```bash
-# Start with prod profile
-docker-compose --profile prod up --build
-
-# Frontend will be served via Nginx at http://localhost
-# No hot-reload, optimized Vite build
-```
-
-Development mode (default):
-```bash
-docker-compose up --build
-# Vite dev server with HMR on :5173, Nginx routes to it
-```
+- The `Home` component has a small DEV DEBUG panel (top-right) that shows the current `sessionId`, truncated `token`, and the last WS message received — useful while developing real-time flows.
+- Check the browser console and Network → WS frames to inspect live WebSocket frames.
+- The mock server logs incoming `signals` and `mock/push` broadcasts to the terminal.
 
 ---
 
-## Known Limitations & Future Enhancements
+## Useful links / files
+- Frontend: `frontend/src` — UI, `sdk/signals.ts`, `ws/client.ts`.
+- Mock API / dev server: `cipherwatch/mock_api.py`.
+- Docker & nginx: `docker-compose.yml`, `nginx/nginx.conf`.
 
-- IP geolocation uses hardcoded demo lookups (integrate MaxMind GeoIP in production)
-- MFA code is hardcoded `123456` (integrate TOTP/SMS in production)
-- Signal collection is frontend-only (integrate with backend ML model for risk scoring)
-- No persistent audit log on frontend (logs are generated on backend)
-- Rate limiting not implemented on frontend (implement per-user request throttling if needed)
+---
+
+If you'd like, I can also:
+- add an automated scenario script that increments risk over time to demonstrate step-up vs termination,
+- generate a sequence diagram showing signal → score → policy → WS flow, or
+- create a CONTRIBUTING.md with developer workflows and test cases.
+
+Pick one and I'll add it next.
 

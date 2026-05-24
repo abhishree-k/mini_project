@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
 /* global styles */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -16,9 +18,20 @@
   --font: 'Inter', system-ui, sans-serif;
   --radius: 12px;
   --shadow-card: 0 4px 32px rgba(0,0,0,0.45);
+
+  /* ── CipherWatch / Network Threat severity tokens ──────────────────── */
+  --color-cipherwatch: #f59e0b;          /* amber accent for network threats */
+  --color-threat-critical: #ef4444;      /* anomaly_score < -0.05 */
+  --color-threat-high:     #f97316;      /* anomaly_score < -0.03 */
+  --color-threat-medium:   #f59e0b;      /* anomaly_score < -0.01 */
+  --color-threat-low:      #a3a3a3;      /* anomaly_score >= -0.01 */
+  --color-threat-dos:      #ef4444;
+  --color-threat-ddos:     #f97316;
+  --color-threat-portscan: #eab308;
+  --color-threat-bot:      #8b5cf6;
+  --color-threat-other:    #6b7280;
 }
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
 
 html, body, #root {
   height: 100%;
@@ -27,3 +40,20 @@ html, body, #root {
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
 }
+
+/* Utility: glowing pulse animation for live indicators */
+@keyframes glow-pulse {
+  0%, 100% { opacity: 1; box-shadow: 0 0 6px currentColor; }
+  50%       { opacity: 0.6; box-shadow: 0 0 2px currentColor; }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+

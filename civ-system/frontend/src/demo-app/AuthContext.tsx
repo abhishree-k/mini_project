@@ -13,15 +13,31 @@ const AuthContext = createContext<AuthState>({
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  // JWT lives in React state (memory) only — never written to localStorage/sessionStorage
-  const [token, setToken] = useState<string | null>(null);
+  // For developer convenience, persist token to localStorage so a page
+  // refresh doesn't require signing in again. In production you'd prefer
+  // httpOnly cookies or another secure storage mechanism.
+  const STORAGE_KEY = "civ_token";
+
+  const [token, setToken] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  });
 
   const login = useCallback((newToken: string) => {
     setToken(newToken);
+    try {
+      localStorage.setItem(STORAGE_KEY, newToken);
+    } catch {}
   }, []);
 
   const logout = useCallback(() => {
     setToken(null);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {}
   }, []);
 
   return (

@@ -47,6 +47,8 @@ export default function Home() {
     message: string;
     severity: "info" | "warn" | "error";
   } | null>(null);
+  // Debug: last WS message received (JSON)
+  const [lastWsMsg, setLastWsMsg] = useState<any>(null);
 
   // ── Start signal collection once we have a token ──────────────────────
   useEffect(() => {
@@ -110,6 +112,8 @@ export default function Home() {
           }
           break;
       }
+      // store last msg for debug panel
+      setLastWsMsg(msg);
     });
 
     return () => unsubscribe();
@@ -172,6 +176,18 @@ export default function Home() {
 
   return (
     <>
+      {/* Dev debug panel: shows session and last WS message */}
+      <div style={{ position: "fixed", top: 12, right: 12, zIndex: 1200 }}>
+        <div style={{ background: "rgba(0,0,0,0.6)", color: "#fff", padding: 8, borderRadius: 8, fontSize: 12, maxWidth: 360 }}>
+          <div style={{ fontWeight: 700, marginBottom: 6 }}>DEV DEBUG</div>
+          <div>sessionId: {sessionId ?? "(none)"}</div>
+          <div>token: {token ? `${token.slice(0,8)}...` : "(none)"}</div>
+          <div style={{ marginTop: 6, maxHeight: 120, overflow: "auto", fontSize: 11 }}>
+            <div style={{ fontWeight: 600 }}>last WS msg:</div>
+            <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{lastWsMsg ? JSON.stringify(lastWsMsg, null, 2) : "(none)"}</pre>
+          </div>
+        </div>
+      </div>
       {/* Terminated screen overlay */}
       {isSessionTerminated && (
         <TerminatedScreen onReturnToLogin={handleTerminatedReturnToLogin} />

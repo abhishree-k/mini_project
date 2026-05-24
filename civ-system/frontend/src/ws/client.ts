@@ -110,7 +110,7 @@ export function connect(
  */
 export class WsStore {
   private listeners: Set<(msg: WsMessage) => void> = new Set();
-  private disconnect: (() => void) | null = null;
+  private disconnectFn: (() => void) | null = null;
   private token: string | null = null;
 
   /**
@@ -118,7 +118,7 @@ export class WsStore {
    * Allows multiple subscribers to the same connection
    */
   connect(token: string): void {
-    if (this.disconnect) {
+    if (this.disconnectFn) {
       // Already connected — just update token for future reconnects
       this.token = token;
       return;
@@ -133,7 +133,7 @@ export class WsStore {
       token
     )}`;
 
-    this.disconnect = connect(wsUrl, (msg) => {
+    this.disconnectFn = connect(wsUrl, (msg) => {
       // Broadcast to all listeners
       this.listeners.forEach((listener) => listener(msg));
     });
@@ -154,9 +154,9 @@ export class WsStore {
    * Disconnect from WebSocket
    */
   disconnect(): void {
-    if (this.disconnect) {
-      this.disconnect();
-      this.disconnect = null;
+    if (this.disconnectFn) {
+      this.disconnectFn();
+      this.disconnectFn = null;
     }
   }
 }

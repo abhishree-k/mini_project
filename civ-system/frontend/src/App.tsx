@@ -5,6 +5,7 @@ import Home from "./demo-app/Home";
 import DashboardLayout from "./dashboard/DashboardLayout";
 import SessionsPage from "./dashboard/SessionsPage";
 import AlertsFeed from "./dashboard/AlertsFeed";
+import NetworkThreatsPage from "./dashboard/NetworkThreatsPage";
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
           <Route path="/dashboard" element={<DashboardLayout />}>
             <Route path="sessions" element={<SessionsPage />} />
             <Route path="alerts" element={<AlertsFeed />} />
+            <Route path="threats" element={<NetworkThreatsPage />} />
             <Route index element={<Navigate to="sessions" replace />} />
           </Route>
 

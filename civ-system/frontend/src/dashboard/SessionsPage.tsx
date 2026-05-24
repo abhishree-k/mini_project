@@ -123,7 +123,7 @@ export default function SessionsPage() {
           </div>
         )}
 
-        {!loading && !error && sessions.length === 0 && (
+        {!loading && !error && sessions.length === 0 ? (
           <div style={styles.empty}>
             <p style={styles.emptyText}>No active sessions</p>
           </div>

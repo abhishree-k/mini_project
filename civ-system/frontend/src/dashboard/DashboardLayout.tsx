@@ -16,8 +16,11 @@ export default function DashboardLayout() {
       {/* Sidebar */}
       <aside style={styles.sidebar}>
         <div style={styles.sidebarHeader}>
-          <h2 style={styles.sidebarTitle}>CIV</h2>
-          <p style={styles.sidebarSubtitle}>Dashboard</p>
+          <div style={styles.logoMark}>🛡</div>
+          <div>
+            <h2 style={styles.sidebarTitle}>ThreatWatch</h2>
+            <p style={styles.sidebarSubtitle}>Security Platform</p>
+          </div>
         </div>
 
         <nav style={styles.nav}>
@@ -40,6 +43,16 @@ export default function DashboardLayout() {
           >
             <span style={styles.navIcon}>🔔</span>
             Alerts
+          </Link>
+          <Link
+            to="/dashboard/threats"
+            style={{
+              ...styles.navLink,
+              ...(isActive("/dashboard/threats") ? styles.navLinkActiveThreat : {}),
+            }}
+          >
+            <span style={styles.navIcon}>🌐</span>
+            Network Threats
           </Link>
         </nav>
 
@@ -94,8 +107,11 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   sidebarHeader: {
-    padding: "24px 20px",
+    padding: "20px",
     borderBottom: "1px solid var(--color-border)",
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
   },
 
   sidebarTitle: {
@@ -147,6 +163,12 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 600,
   },
 
+  navLinkActiveThreat: {
+    backgroundColor: "rgba(245, 158, 11, 0.1)",
+    color: "#f59e0b",
+    fontWeight: 600,
+  },
+
   navIcon: {
     fontSize: "16px",
   },
@@ -184,6 +206,12 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: "center",
     justifyContent: "space-between",
     background: "var(--color-surface)",
+  },
+
+  logoMark: {
+    fontSize: "26px",
+    lineHeight: 1,
+    flexShrink: 0,
   },
 
   pageTitle: {

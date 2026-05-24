@@ -71,11 +71,12 @@ export default function StatsBar() {
     const wsStore = getWsStore();
     const unsubscribe = wsStore.subscribe((msg: WsMessage) => {
       if (msg.type === "risk_update" && msg.risk_score !== undefined) {
+        const score = msg.risk_score;
         // Update stats when risk changes
         setStats((prev) => ({
           ...prev,
           highRisk:
-            msg.risk_score > 0.6
+            score > 0.6
               ? prev.highRisk + 1
               : Math.max(0, prev.highRisk - 1),
         }));
@@ -118,28 +119,29 @@ export default function StatsBar() {
           to { transform: rotate(360deg); }
         }
       `}</style>
-      <StatCard
-        icon="📊"
-        label="Active Sessions"
-        value={stats.totalActive}
-        color="#3b82f6"
-        loading={loading}
-      />
-      <StatCard
-        icon="🔴"
-        label="High Risk"
-        value={stats.highRisk}
-        color="#ef4444"
-        loading={loading}
-      />
-      <StatCard
-        icon="🛑"
-        label="Terminated Today"
-        value={stats.terminatedToday}
-        color="#8b5cf6"
-        loading={loading}
-      />
-    </div>
+      <div style={styles.container}>
+        <StatCard
+          icon="📊"
+          label="Active Sessions"
+          value={stats.totalActive}
+          color="#3b82f6"
+          loading={loading}
+        />
+        <StatCard
+          icon="🔴"
+          label="High Risk"
+          value={stats.highRisk}
+          color="#ef4444"
+          loading={loading}
+        />
+        <StatCard
+          icon="🛑"
+          label="Terminated Today"
+          value={stats.terminatedToday}
+          color="#8b5cf6"
+          loading={loading}
+        />
+      </div>
     </>
   );
 }
