@@ -2,6 +2,7 @@ import React from "react";
 
 interface TerminatedScreenProps {
   onReturnToLogin: () => void;
+  guessedAttack: string | null;
 }
 
 /**
@@ -10,6 +11,7 @@ interface TerminatedScreenProps {
  */
 export default function TerminatedScreen({
   onReturnToLogin,
+  guessedAttack,
 }: TerminatedScreenProps) {
   return (
     <div
@@ -85,6 +87,28 @@ export default function TerminatedScreen({
           This action was taken automatically to protect your account. If you
           believe this is an error, please contact support.
         </div>
+
+        {guessedAttack && (
+          <div
+            style={{
+              background: "rgba(245, 158, 11, 0.1)",
+              border: "1px solid rgba(245, 158, 11, 0.25)",
+              borderRadius: "12px",
+              padding: "16px",
+              marginBottom: "32px",
+              fontSize: "14px",
+              color: "var(--color-text)",
+            }}
+          >
+            <div style={{ fontSize: "12px", textTransform: "uppercase", letterSpacing: "0.5px", color: "var(--color-text-muted)", marginBottom: "6px" }}>
+              Likely attack type
+            </div>
+            <div style={{ fontSize: "18px", fontWeight: 700 }}>{guessedAttack}</div>
+            <div style={{ fontSize: "13px", marginTop: "6px", color: "var(--color-text-muted)" }}>
+              The demo model inferred this from the current session signals.
+            </div>
+          </div>
+        )}
 
         {/* Button */}
         <button

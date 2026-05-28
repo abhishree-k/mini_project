@@ -4,10 +4,11 @@
  */
 
 export interface WsMessage {
-  type: "risk_update" | "mfa_challenge" | "session_terminated" | "alert";
+  type: "risk_update" | "mfa_challenge" | "session_terminated" | "alert" | "attack_guess";
   session_id: string;
   risk_score?: number;
   action?: string;
+  guessed_attack?: string;
 }
 
 interface ReconnectOptions {

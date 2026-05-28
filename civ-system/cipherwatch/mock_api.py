@@ -118,6 +118,20 @@ SESSIONS: dict = {}
 WS_CONNECTIONS: list[WebSocket] = []
 
 
+def infer_attack_type(session_id: str, risk_score: float | None) -> str:
+    """Return a demo attack label inferred from the current session risk."""
+    if risk_score is None:
+        return "Unknown"
+
+    if risk_score >= 0.9:
+        return "DDoS"
+    if risk_score >= 0.75:
+        return "Bot"
+    if risk_score >= 0.55:
+        return "PortScan"
+    return "Infiltration"
+
+
 @app.post("/api/auth/login")
 async def login(request: Request):
     """Return a dummy JWT for any credentials (dev only)."""
@@ -140,6 +154,7 @@ def get_session(session_id: str):
         "session_id": session_id,
         "risk_score": SESSIONS.get(session_id, {}).get("risk_score", 0.05),
         "flags": SESSIONS.get(session_id, {}).get("flags", []),
+        "guessed_attack": SESSIONS.get(session_id, {}).get("guessed_attack", "Unknown"),
     }
 
 
@@ -179,8 +194,29 @@ async def mock_push(request: Request):
     payload = await request.json()
     # Update session store if risk present
     sid = payload.get("session_id")
-    if sid and payload.get("risk_score") is not None:
-        SESSIONS[sid] = {"risk_score": payload.get("risk_score"), "flags": payload.get("flags", [])}
+    risk_score = payload.get("risk_score")
+    if sid and risk_score is not None:
+        guessed_attack = infer_attack_type(sid, float(risk_score))
+        SESSIONS[sid] = {
+            "risk_score": risk_score,
+            "flags": payload.get("flags", []),
+            "guessed_attack": guessed_attack,
+        }
+
+        attack_payload = {
+            "type": "attack_guess",
+            "session_id": sid,
+            "guessed_attack": guessed_attack,
+            "risk_score": risk_score,
+        }
+        for conn in list(WS_CONNECTIONS):
+            try:
+                await conn.send_json(attack_payload)
+            except Exception:
+                try:
+                    WS_CONNECTIONS.remove(conn)
+                except ValueError:
+                    pass
 
     # Broadcast
     for conn in list(WS_CONNECTIONS):
