@@ -20,6 +20,14 @@ interface SessionDetail {
   location?: string;
 }
 
+interface InvestigationTrace {
+  decision: string;
+  confidence_score: number;
+  reasoning_trace: string;
+  latency_ms: number;
+  timestamp: string;
+}
+
 interface SessionDrawerProps {
   sessionId: string;
   onClose: () => void;
@@ -35,6 +43,7 @@ export default function SessionDrawer({
   const { token } = useAuth();
   const [session, setSession] = useState<SessionDetail | null>(null);
   const [events, setEvents] = useState<Event[]>([]);
+  const [investigation, setInvestigation] = useState<InvestigationTrace | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,10 +73,24 @@ export default function SessionDrawer({
       }
       const eventsData = await eventsRes.json();
       setEvents(Array.isArray(eventsData) ? eventsData : []);
+
+      // Fetch investigation if risk is high enough
+      if (sessionData && sessionData.risk_score > 0.55) {
+        const invRes = await fetch(`/api/session/${sessionId}/investigation`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (invRes.ok) {
+          const invData = await invRes.json();
+          if (!invData.error) {
+            setInvestigation(invData);
+          }
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load session data");
       setSession(null);
       setEvents([]);
+      setInvestigation(null);
     } finally {
       setLoading(false);
     }
@@ -202,6 +225,31 @@ export default function SessionDrawer({
                       {flag}
                     </span>
                   ))}
+                </div>
+              </div>
+            )}
+
+            {/* AI Investigation Trace */}
+            {investigation && (
+              <div style={styles.section}>
+                <h3 style={{ ...styles.sectionTitle, color: "#8b5cf6" }}>✨ AI Investigation Trace</h3>
+                <div style={styles.investigationCard}>
+                  <div style={styles.infoRow}>
+                    <span style={styles.infoLabel}>Decision</span>
+                    <span style={{...styles.infoValue, textTransform: "uppercase", color: "#8b5cf6", fontWeight: "bold"}}>{investigation.decision}</span>
+                  </div>
+                  <div style={styles.infoRow}>
+                    <span style={styles.infoLabel}>Confidence</span>
+                    <span style={styles.infoValue}>{(investigation.confidence_score * 100).toFixed(1)}%</span>
+                  </div>
+                  <div style={styles.infoRow}>
+                    <span style={styles.infoLabel}>Latency</span>
+                    <span style={styles.infoValue}>{investigation.latency_ms} ms</span>
+                  </div>
+                  <div style={{ marginTop: "12px" }}>
+                    <span style={styles.infoLabel}>Reasoning</span>
+                    <p style={styles.reasoningText}>{investigation.reasoning_trace}</p>
+                  </div>
                 </div>
               </div>
             )}
@@ -465,4 +513,25 @@ const styles: Record<string, React.CSSProperties> = {
     textAlign: "center" as const,
     padding: "20px",
   },
+
+  investigationCard: {
+    background: "rgba(139, 92, 246, 0.05)",
+    border: "1px solid rgba(139, 92, 246, 0.2)",
+    borderRadius: "8px",
+    padding: "12px",
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+  },
+
+  reasoningText: {
+    fontSize: "13px",
+    color: "var(--color-text)",
+    lineHeight: 1.5,
+    marginTop: "4px",
+    whiteSpace: "pre-wrap",
+    padding: "8px",
+    background: "rgba(0,0,0,0.2)",
+    borderRadius: "4px",
+  }
 };

@@ -5,3 +5,13 @@ joblib
 shap
 click
 rich
+fastapi
+uvicorn
+langchain
+langchain-groq
+langgraph
+sqlalchemy
+asyncpg
+psycopg2-binary
+python-dotenv
+httpx

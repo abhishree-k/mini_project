@@ -17,7 +17,11 @@ Endpoint:
 
 import json
 import os
+import asyncio
 from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
 
 try:
     from fastapi import FastAPI
@@ -29,6 +33,9 @@ except ImportError:
         "Run: pip install fastapi uvicorn\n"
         "Then retry: python cipherwatch/mock_api.py"
     )
+
+from cipherwatch.db import SessionLocal, Investigation
+from cipherwatch.agent.workflow import app as agent_app
 
 # Path to explanations.json — relative to this script's location
 EXPLANATIONS_PATH = Path(__file__).parent / "explanations.json"
@@ -118,6 +125,20 @@ SESSIONS: dict = {}
 WS_CONNECTIONS: list[WebSocket] = []
 
 
+def infer_attack_type(session_id: str, risk_score: float | None) -> str:
+    """Return a demo attack label inferred from the current session risk."""
+    if risk_score is None:
+        return "Unknown"
+
+    if risk_score >= 0.9:
+        return "DDoS"
+    if risk_score >= 0.75:
+        return "Bot"
+    if risk_score >= 0.55:
+        return "PortScan"
+    return "Infiltration"
+
+
 @app.post("/api/auth/login")
 async def login(request: Request):
     """Return a dummy JWT for any credentials (dev only)."""
@@ -140,7 +161,25 @@ def get_session(session_id: str):
         "session_id": session_id,
         "risk_score": SESSIONS.get(session_id, {}).get("risk_score", 0.05),
         "flags": SESSIONS.get(session_id, {}).get("flags", []),
+        "guessed_attack": SESSIONS.get(session_id, {}).get("guessed_attack", "Unknown"),
     }
+
+@app.get("/api/session/{session_id}/investigation")
+def get_investigation(session_id: str):
+    db = SessionLocal()
+    try:
+        inv = db.query(Investigation).filter(Investigation.session_id == session_id).order_by(Investigation.id.desc()).first()
+        if inv:
+            return {
+                "decision": inv.decision,
+                "confidence_score": inv.confidence_score,
+                "reasoning_trace": inv.reasoning_trace,
+                "latency_ms": inv.latency_ms,
+                "timestamp": inv.timestamp
+            }
+        return {"error": "No investigation found"}
+    finally:
+        db.close()
 
 
 @app.post("/api/signals")
@@ -179,10 +218,42 @@ async def mock_push(request: Request):
     payload = await request.json()
     # Update session store if risk present
     sid = payload.get("session_id")
-    if sid and payload.get("risk_score") is not None:
-        SESSIONS[sid] = {"risk_score": payload.get("risk_score"), "flags": payload.get("flags", [])}
+    risk_score = payload.get("risk_score")
+    msg_type = payload.get("type")
+    
+    if msg_type == "session_terminated" or msg_type == "mfa_challenge":
+        # Do not automatically broadcast these from mock requests anymore if we are using the agent,
+        # but to keep the demo script working if it manually triggers them, we can allow it.
+        pass
 
-    # Broadcast
+    if sid and risk_score is not None:
+        guessed_attack = infer_attack_type(sid, float(risk_score))
+        SESSIONS[sid] = {
+            "risk_score": risk_score,
+            "flags": payload.get("flags", []),
+            "guessed_attack": guessed_attack,
+        }
+
+        attack_payload = {
+            "type": "attack_guess",
+            "session_id": sid,
+            "guessed_attack": guessed_attack,
+            "risk_score": risk_score,
+        }
+        for conn in list(WS_CONNECTIONS):
+            try:
+                await conn.send_json(attack_payload)
+            except Exception:
+                try:
+                    WS_CONNECTIONS.remove(conn)
+                except ValueError:
+                    pass
+
+        if float(risk_score) > 0.55:
+            # Trigger LangGraph agent asynchronously
+            asyncio.create_task(run_agent_investigation(sid, float(risk_score)))
+
+    # Broadcast original payload
     for conn in list(WS_CONNECTIONS):
         try:
             await conn.send_json(payload)
@@ -193,6 +264,71 @@ async def mock_push(request: Request):
                 pass
 
     return {"sent": True, "payload": payload}
+
+async def run_agent_investigation(session_id: str, risk_score: float):
+    # Notify clients that investigation started
+    for conn in list(WS_CONNECTIONS):
+        try:
+            await conn.send_json({
+                "type": "alert",
+                "session_id": session_id,
+                "action": "investigation_required",
+                "details": "AI Agent investigating suspicious activity."
+            })
+        except Exception:
+            pass
+
+    # Run LangGraph
+    # IP is mocked as client for demo since we don't track real IP in mock
+    state = {
+        "session_id": session_id,
+        "ip_address": "192.0.2.100", 
+        "risk_score": risk_score,
+        "messages": []
+    }
+    
+    # Offload the synchronous langgraph to a thread
+    result = await asyncio.to_thread(agent_app.invoke, state)
+    
+    # Save to DB
+    db = SessionLocal()
+    try:
+        inv = Investigation(
+            session_id=session_id,
+            signals_gathered=json.dumps({"ip": state["ip_address"], "risk_score": risk_score}),
+            reasoning_trace=result["reasoning"],
+            decision=result["decision"],
+            confidence_score=result["confidence_score"],
+            latency_ms=result["latency_ms"]
+        )
+        db.add(inv)
+        db.commit()
+    except Exception as e:
+        print(f"Failed to save investigation: {e}")
+    finally:
+        db.close()
+
+    # Execute action based on decision
+    decision = result["decision"]
+    action_type = None
+    if decision == "mfa_challenge":
+        action_type = "mfa_challenge"
+    elif decision == "terminate":
+        action_type = "session_terminated"
+    elif decision == "flag_for_analyst":
+        action_type = "alert"
+
+    if action_type:
+        payload = {"type": action_type, "session_id": session_id}
+        if action_type == "alert":
+            payload["action"] = "flag_for_analyst"
+            payload["details"] = result["reasoning"]
+
+        for conn in list(WS_CONNECTIONS):
+            try:
+                await conn.send_json(payload)
+            except Exception:
+                pass
 
 
 @app.get("/health")

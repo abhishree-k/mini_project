@@ -1,17 +1,16 @@
-# ThreatWatch — Unified Cybersecurity Platform
+# ThreatWatch — Agentic Cybersecurity Platform
 
-This repository contains a demo platform that combines two complementary detection systems:
+ThreatWatch combines two pieces of the same security story into a unified, AI-driven defense system:
 
-- CIV System — Continuous Identity Verification (browser-side behavioural signals + real-time policy enforcement)
-- CipherWatch — Network Traffic Anomaly Detection (ML model + explainability)
+- **CIV System** — continuous identity/session monitoring in the browser.
+- **CipherWatch** — a trained ML pipeline that detects suspicious network traffic.
+- **Agentic AI Engine** — a LangGraph agent powered by Groq that reasons over behavioral signals and network data to make autonomous, justifiable security decisions.
 
-The codebase provides a developer-friendly environment (Vite frontend, a lightweight mock API, and utilities to simulate real-time events) so you can explore how session risk, step-up (MFA), and automatic termination flows behave end-to-end.
-
-This README explains the architecture, how to run the demo, developer notes, and guidance for extending the platform.
+The result is a live security workflow: browser signals raise session risk, the trained ML model classifies suspicious activity, and the LangGraph AI agent investigates the incident in real-time, executing policy decisions (like MFA challenges or session terminations) while logging a human-readable justification for SOC analysts.
 
 ---
 
-**High-level architecture**
+## High-level Architecture
 
 ```
                          ┌─────────────────────────────┐
@@ -23,155 +22,106 @@ This README explains the architecture, how to run the demo, developer notes, and
                                     │
                                     ▼
                         ┌─────────────────────────────┐
-                        │        Frontend Dev Server  │
-                        │         (Vite) :5173/4      │
-                        └──────────┬──────────────────┘
-                                   │ proxied API & WS
-                                   ▼
-                        ┌─────────────────────────────┐
                         │        Backend (FastAPI)    │
                         │  - REST endpoints (/api/*)  │
                         │  - WebSocket (/ws/*)        │
-                        │  - Session/policy engine    │
+                        │  - AI Agent Trigger Logic   │
                         └──────────┬──────────────────┘
                                    │
               ┌────────────────────┴──────────────────────┐
               │                                           │
     ┌─────────────────────┐                     ┌─────────────────────┐
     │   PostgreSQL         │                     │      Redis          │
-    │   (persistent)       │                     │  (pub/sub / cache)  │
+    │   (Audit Traces)     │                     │  (pub/sub / cache)  │
     └─────────────────────┘                     └─────────────────────┘
 
-         CipherWatch (ML) ── optional dev API ──┐
-        (CLI + explainability)                  │
-        ┌──────────────┐                        │
-        │ mock_api.py  │ ── /mock/push → WS broadcast
+         CipherWatch (ML) ── trained model + explanations ──┐
+        (CLI + explainability)                               │
+        ┌──────────────┐                                     │
+        │ LangGraph    │ ── AI Reasoning & Decisions → WS broadcast
+        │ Agent Engine │                                     
         └──────────────┘
 
 ```
 
-Key runtime flows
-- Signal collection: browser captures mouse/keyboard/scroll/focus events and periodically posts them to `/api/signals`.
-- Scoring: the backend consumes signal streams (and historical context) to compute a `risk_score` for a session.
-- Policy: risk + rules → action (log, step-up with MFA, or session termination).
-- Real-time delivery: backend sends events via WebSocket to the browser so UI can immediately show MFA or termination flows.
-- Network threat analysis (CipherWatch): ML model analyzes flow metadata offline or as a separate service and delivers explanations to the dashboard.
+### Key runtime flows
+- **Signal collection:** Browser captures mouse/keyboard/scroll/focus events and periodically posts them to `/api/signals`.
+- **Anomaly Detection:** The backend consumes signal streams and computes a `risk_score`.
+- **ML inference:** CipherWatch scores flow metadata with a trained `IsolationForest`, attaching an attack label.
+- **Agentic Investigation:** If the risk score crosses `0.55`, standard rule-based processing halts. The LangGraph agent is invoked to gather evidence (signals, ML classifications, AbuseIPDB reputation) and uses the Groq LLM to reason over the combined context.
+- **Real-time Delivery:** The backend broadcasts the agent's decision via WebSocket so the UI can immediately show MFA prompts or termination screens.
+- **Audit Logging:** The agent's full reasoning trace is saved to PostgreSQL and displayed on the React SOC Dashboard.
 
 ---
 
-## What's included in this repo
-- `frontend/` — React + Vite UI. Key parts:
-  - `src/demo-app` — demo login, `Home` dashboard, MFA modal, Terminated screen.
-  - `src/sdk/signals.ts` — collects browser signals and posts to `/api/signals`.
-  - `src/ws/client.ts` — singleton WebSocket store.
-- `cipherwatch/` — ML helpers, `mock_api.py` (dev REST and WebSocket broadcast), training scripts.
-- `nginx/` and `docker-compose.yml` — reference production-like setup (may require a real backend to run end-to-end).
+## Prerequisites
+- Node.js and npm
+- Python 3.11+
+- API Keys for the AI Agent (Groq and AbuseIPDB)
+- Docker Desktop (optional, for running Postgres/Redis)
 
 ---
 
-## Running the demo locally (developer quickstart)
+## Running Locally
 
-Prerequisites
-- Node.js (16+), npm
-- Python 3.9+
-- (Optional) Docker for full-stack
+### 1. Setup API Keys & Environment
+The AI Agent requires API keys to function. Create a `.env` file in the `cipherwatch` directory:
 
-1) Start the mock backend (development)
-
-```powershell
-cd mini_project\civ-system
-# start the mock FastAPI server (serves mock endpoints + WS)
-python -m uvicorn cipherwatch.mock_api:app --host 0.0.0.0 --port 8000 --reload
+```bash
+# civ-system/cipherwatch/.env
+GROQ_API_KEY=your_groq_key_here
+ABUSEIPDB_API_KEY=your_abuseipdb_key_here
 ```
 
-This mock server provides:
-- `POST /api/auth/login` → returns a demo JWT
-- `GET /api/session/{id}` → returns session info
-- `POST /api/signals` → accepts posted signals
-- `POST /mock/push` → broadcast JSON payloads to connected WebSocket clients (useful to simulate `risk_update`, `mfa_challenge`, `session_terminated`, `alert`)
+### 2. Start the Backend Service
+The backend relies on the LangGraph agent and SQLAlchemy for database persistence.
 
-2) Start the frontend dev server (Vite)
+```powershell
+cd mini_project\civ-system\cipherwatch
+pip install -r requirements.txt
+cd ..
+python -m cipherwatch.mock_api
+```
+*(Note: If you run `docker-compose up` first, the backend will connect to the PostgreSQL container on port 5432. If not, it will safely fall back to creating a local SQLite file `civ_local.db` in the folder).*
+
+### 3. Start the Frontend Dev Server
 
 ```powershell
 cd mini_project\civ-system\frontend
 npm install
 npm run dev
-# Vite will print the local URL (e.g. http://localhost:5174/)
+# Vite will print the local URL (e.g. http://localhost:5173/)
 ```
 
-3) Open the app
-- Visit the Vite URL in your browser and click Sign in (any credentials work — the demo auth falls back to a dummy token). After signing in you will be redirected to `/demo-app/home` and the UI will start the signal collector, polling, and the WebSocket subscription.
-
-4) Trigger events to observe behaviour
-- Use the `POST /mock/push` helper to broadcast events to the browser. Example (PowerShell):
+### 4. Triggering the AI Agent (Attack Simulation)
+1. Visit `http://localhost:5173/demo-app` in your browser and sign in (any credentials work).
+2. Open the SOC Dashboard in another tab at `http://localhost:5173/dashboard/sessions`.
+3. In a separate PowerShell terminal, simulate a high-risk attack event:
 
 ```powershell
-python -c "import urllib.request,json; d=json.dumps({'type':'risk_update','session_id':'demo_user_123','risk_score':0.75}).encode(); req=urllib.request.Request('http://localhost:8000/mock/push', data=d, headers={'Content-Type':'application/json'}); print(urllib.request.urlopen(req).read().decode())"
+Invoke-RestMethod -Method Post -Uri 'http://localhost:8001/mock/push' -ContentType 'application/json' -Body (@{ type = 'risk_update'; session_id = 'test_session_1'; risk_score = 0.85 } | ConvertTo-Json)
 ```
 
-Common payloads:
-- `{'type':'risk_update','session_id':'<id>','risk_score':<float>}`
-- `{'type':'mfa_challenge','session_id':'<id>'}`
-- `{'type':'session_terminated','session_id':'<id>'}`
-- `{'type':'alert','session_id':'<id>','action':'<string>'}`
-
-Note: the demo `AuthContext` stores token in `localStorage` (developer convenience). In production avoid storing auth tokens in JS-accessible storage.
+**What happens next?**
+- You will see an `investigation_required` alert in the browser.
+- The LangGraph agent will run in the background (usually takes ~1-2 seconds).
+- The agent decides an action (like `mfa_challenge` or `terminate`) and broadcasts it.
+- Click on the session in the SOC Dashboard to read the **AI Investigation Trace** detailing exactly why the AI made that decision!
 
 ---
 
 ## Deployment & Docker
 
-- `docker-compose.yml` provides a reference full-stack layout (Postgres, Redis, backend, frontend, nginx). In this repo the `backend/` build context may be absent. If you want to run the full stack with Docker:
-
-  1. Add or build the `backend/` service that implements the REST and WS endpoints described above.
-  2. Run:
+To run the full stack (Postgres, Redis, Backend, Frontend, Nginx) using Docker:
 
 ```powershell
 cd mini_project\civ-system
-docker compose --profile dev up --build
+docker-compose --profile dev up --build
 ```
-
-The production `frontend-prod` service builds a static bundle and is served via `nginx` in the compose file.
-
----
-
-## Security considerations
-
-- Token storage: demo persists the token to `localStorage` for convenience. Production should use `httpOnly` cookies or secure session stores.
-- Transport: use TLS (HTTPS / WSS) in any deployed environment.
-- WebSocket auth: always validate the token server-side and avoid relying on client-side validation alone.
-- Rate limiting: apply rate limits on `/api/signals` and `/mock/push` (mock endpoint) to avoid abuse.
-- Audit & explainability: keep an immutable audit trail of signals and policy decisions to enable forensics.
+Ensure your `.env` file is present so the backend container can read your API keys.
 
 ---
 
-## Extending the platform
-
-- Add a real backend service that consumes signals, computes risk (ML or rules), persists sessions, and publishes events (via Redis pub/sub or direct WS).
-- Replace `mock_api.py` with a production CipherWatch service that exposes the same `/api/network-threats` contract and stores SHAP explanations for the UI.
-- Integrate a secure identity provider (OIDC) for production authentication flows.
-
----
-
-## Developer tips & debugging
-
-- The `Home` component has a small DEV DEBUG panel (top-right) that shows the current `sessionId`, truncated `token`, and the last WS message received — useful while developing real-time flows.
-- Check the browser console and Network → WS frames to inspect live WebSocket frames.
-- The mock server logs incoming `signals` and `mock/push` broadcasts to the terminal.
-
----
-
-## Useful links / files
-- Frontend: `frontend/src` — UI, `sdk/signals.ts`, `ws/client.ts`.
-- Mock API / dev server: `cipherwatch/mock_api.py`.
-- Docker & nginx: `docker-compose.yml`, `nginx/nginx.conf`.
-
----
-
-If you'd like, I can also:
-- add an automated scenario script that increments risk over time to demonstrate step-up vs termination,
-- generate a sequence diagram showing signal → score → policy → WS flow, or
-- create a CONTRIBUTING.md with developer workflows and test cases.
-
-Pick one and I'll add it next.
-
+## Extending the Platform
+- **Add custom Agent Tools:** You can expand `cipherwatch/agent/tools.py` to allow the AI to query VirusTotal, internal user directories, or send Slack messages.
+- **Modify LLM Prompts:** Tweak the `system_prompt` in `workflow.py` to change how aggressively the AI agent enforces MFA versus Session Termination.

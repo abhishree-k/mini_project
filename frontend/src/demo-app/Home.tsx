@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { startSignalCollection } from "../sdk/signals";
-import { decodeToken } from "./jwtUtils";
 import RiskBadge from "./RiskBadge";
 import { getWsStore, WsMessage } from "../ws/client";
 import MfaModal from "./MfaModal";
@@ -37,12 +36,14 @@ export default function Home() {
   const [sessionData, setSessionData] = useState<{
     riskScore: number;
     flags: string[];
+    guessedAttack?: string;
   } | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
 
   // ── Modal/Screen/Toast state ────────────────────────────────────────────
   const [showMfaModal, setShowMfaModal] = useState(false);
   const [isSessionTerminated, setIsSessionTerminated] = useState(false);
+  const [guessedAttack, setGuessedAttack] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     message: string;
     severity: "info" | "warn" | "error";
@@ -86,7 +87,23 @@ export default function Home() {
             setSessionData((prev) => ({
               riskScore: msg.risk_score || 0,
               flags: prev?.flags || [],
+              guessedAttack: prev?.guessedAttack,
             }));
+          }
+          break;
+
+        case "attack_guess":
+          if (msg.guessed_attack) {
+            setGuessedAttack(msg.guessed_attack);
+            setSessionData((prev) => ({
+              riskScore: prev?.riskScore ?? msg.risk_score ?? 0,
+              flags: prev?.flags || [],
+              guessedAttack: msg.guessed_attack,
+            }));
+            setToast({
+              message: `Likely attack type: ${msg.guessed_attack}`,
+              severity: "warn",
+            });
           }
           break;
 
@@ -135,7 +152,11 @@ export default function Home() {
           setSessionData({
             riskScore: data.risk_score || 0,
             flags: data.flags || [],
+            guessedAttack: data.guessed_attack || guessedAttack || undefined,
           });
+          if (data.guessed_attack) {
+            setGuessedAttack(data.guessed_attack);
+          }
         }
       } catch (err) {
         // Silently fail on network errors
@@ -190,7 +211,10 @@ export default function Home() {
       </div>
       {/* Terminated screen overlay */}
       {isSessionTerminated && (
-        <TerminatedScreen onReturnToLogin={handleTerminatedReturnToLogin} />
+        <TerminatedScreen
+          guessedAttack={guessedAttack ?? sessionData?.guessedAttack ?? null}
+          onReturnToLogin={handleTerminatedReturnToLogin}
+        />
       )}
 
       {/* MFA modal */}
@@ -287,6 +311,12 @@ export default function Home() {
                   riskScore={sessionData.riskScore}
                   flags={sessionData.flags}
                 />
+                {sessionData.guessedAttack && (
+                  <div style={styles.attackGuessCard}>
+                    <div style={styles.attackGuessLabel}>Likely attack</div>
+                    <div style={styles.attackGuessValue}>{sessionData.guessedAttack}</div>
+                  </div>
+                )}
               </div>
             )}
 
